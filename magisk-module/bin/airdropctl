@@ -32,15 +32,15 @@ KO_PATH="${KO_PATH:-$MODDIR/qca_cld3_peach_v2-awdl.ko}"
 OWLY_BIN="${OWLY_BIN:-$MODDIR/bin/owly}"
 [ -x "$OWLY_BIN" ] || OWLY_BIN="/data/local/tmp/awdl/owly-aarch64-musl"
 
-# Defaults
+# Defaults (enabled by default, built into Quick Share)
 DEVICE_NAME="Razr 60 Ultra"
 DOWNLOAD_DIR="/sdcard/Download/AirDrop"
-RECEIVE_MODE="off"
+RECEIVE_MODE="ask"
 PREFERRED_MODE="ask"
-AWDL_CHANNEL="6"
-AWDL_FREQ="2437"
+AWDL_CHANNEL="44"
+AWDL_FREQ="5220"
 AWDL_MAC="02:17:f2:60:00:02"
-AUTO_START="0"
+AUTO_START="1"
 
 normalize_channel() {
   case "$AWDL_CHANNEL" in

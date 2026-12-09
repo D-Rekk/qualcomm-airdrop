@@ -1,14 +1,11 @@
 package com.th0rgal.razrairdrop
 
 import android.Manifest
-import android.app.StatusBarManager
-import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
-import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -122,38 +119,15 @@ class MainActivity : ComponentActivity() {
             }
 
             RazrAirDropTheme(darkTheme = useDark) {
-                AirDropSettingsScreen(onRequestAddTile = { requestAddQuickSettingsTile() })
+                AirDropSettingsScreen()
             }
-        }
-    }
-
-    private fun requestAddQuickSettingsTile() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            Toast.makeText(this, "Edit Quick Settings shade to add AirDrop tile", Toast.LENGTH_LONG).show()
-            return
-        }
-        val sbm = getSystemService(StatusBarManager::class.java) ?: return
-        sbm.requestAddTileService(
-            ComponentName(this, AirDropTileService::class.java),
-            getString(R.string.tile_label),
-            Icon.createWithResource(this, R.drawable.ic_qs_airdrop),
-            mainExecutor,
-        ) { resultCode ->
-            val msg = when (resultCode) {
-                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> "AirDrop tile added to Quick Settings"
-                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> "AirDrop tile is already in Quick Settings"
-                else -> "Tile request dismissed"
-            }
-            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun AirDropSettingsScreen(
-    onRequestAddTile: () -> Unit,
-) {
+private fun AirDropSettingsScreen() {
     val palette = LocalOrbPalette.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -193,10 +167,14 @@ private fun AirDropSettingsScreen(
         AirDropBleWake.setDiscoverableActive(context, s.discoverable)
     }
 
-    // Initial live fetch + gentle periodic refresh while screen is visible
+    // Initial live fetch + ensure AirDrop is active by default + gentle periodic refresh
     LaunchedEffect(Unit) {
         initialCached?.let { AirDropBleWake.setDiscoverableActive(context, it.discoverable) }
-        val initial = AirDropController.getStatus()
+        var initial = AirDropController.getStatus()
+        if (initial.moduleInstalled && initial.rootAvailable && !initial.discoverable) {
+            val targetMode = initial.preferredMode.takeIf { it != ReceiveMode.OFF } ?: ReceiveMode.ASK
+            initial = AirDropController.setMode(targetMode, context)
+        }
         applyState(initial)
         while (true) {
             delay(3500)
@@ -376,38 +354,6 @@ private fun AirDropSettingsScreen(
                         )
                     }
 
-                    // Primary Monochrome CTA
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                busy = true
-                                feedback = null
-                                applyState(AirDropController.toggle(context))
-                                busy = false
-                            }
-                        },
-                        enabled = !busy && state.moduleInstalled && state.rootAvailable,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = palette.fgStrong,
-                            contentColor = palette.bg,
-                        ),
-                    ) {
-                        Icon(
-                            imageVector = if (state.discoverable) Icons.Rounded.WifiTetheringOff else Icons.Rounded.WifiTethering,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = if (state.discoverable) "Turn Off AirDrop" else "Enable AirDrop",
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-
                     // Error / feedback line
                     val banner = feedback ?: state.lastError.takeIf { it.isNotBlank() }
                     if (banner != null) {
@@ -482,7 +428,7 @@ private fun AirDropSettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        ReceiveMode.entries.forEach { mode ->
+                        listOf(ReceiveMode.ASK, ReceiveMode.AUTO).forEach { mode ->
                             val selected = state.mode == mode
                             Box(
                                 modifier = Modifier
@@ -710,30 +656,6 @@ private fun AirDropSettingsScreen(
                             }
                         }
 
-                        // Auto-start on boot
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Start on boot",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = palette.fgStrong,
-                                )
-                                Text(
-                                    text = "Restore receiving mode after reboot",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = palette.fgMuted,
-                                )
-                            }
-                            Switch(
-                                checked = autoStartInput,
-                                onCheckedChange = { autoStartInput = it; configDirty = true },
-                            )
-                        }
-
                         if (configDirty) {
                             Button(
                                 onClick = {
@@ -744,7 +666,7 @@ private fun AirDropSettingsScreen(
                                                 deviceName = nameInput,
                                                 downloadDir = dirInput,
                                                 channel = channelInput,
-                                                autoStart = autoStartInput,
+                                                autoStart = true,
                                                 context = context,
                                             ),
                                             syncInputs = false,
@@ -769,41 +691,25 @@ private fun AirDropSettingsScreen(
                 }
             }
 
-            // Quick Actions
-            Row(
+            // Reload Driver action
+            OutlinedButton(
+                onClick = {
+                    scope.launch {
+                        busy = true
+                        feedback = "Reloading AWDL driver in RAM…"
+                        applyState(AirDropController.loadDriver(force = true), syncInputs = false)
+                        feedback = if (state.driverLoaded) "AWDL driver reloaded in RAM" else state.lastError
+                        busy = false
+                    }
+                },
+                enabled = !busy && state.moduleInstalled,
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, palette.border),
             ) {
-                OutlinedButton(
-                    onClick = onRequestAddTile,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, palette.border),
-                ) {
-                    Icon(Icons.Rounded.GridView, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Add QS Tile", fontSize = 13.sp)
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        scope.launch {
-                            busy = true
-                            feedback = "Reloading AWDL driver in RAM…"
-                            applyState(AirDropController.loadDriver(force = true), syncInputs = false)
-                            feedback = if (state.driverLoaded) "AWDL driver reloaded in RAM" else state.lastError
-                            busy = false
-                        }
-                    },
-                    enabled = !busy && state.moduleInstalled,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, palette.border),
-                ) {
-                    Icon(Icons.Rounded.Memory, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Reload Driver", fontSize = 13.sp)
-                }
+                Icon(Icons.Rounded.Memory, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Reload AWDL Driver", fontSize = 13.sp)
             }
 
             // Dynamic Island overlay permission row

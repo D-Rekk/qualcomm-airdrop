@@ -1,8 +1,6 @@
 package com.th0rgal.razrairdrop
 
-import android.content.ComponentName
 import android.content.Context
-import android.service.quicksettings.TileService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -353,13 +351,8 @@ object AirDropController {
         return res.stdout.ifBlank { res.stderr.ifBlank { "No logs yet." } }
     }
 
-    fun requestTileSync(context: Context) {
-        runCatching {
-            TileService.requestListeningState(
-                context,
-                ComponentName(context, AirDropTileService::class.java),
-            )
-        }
+    fun requestTileSync(@Suppress("UNUSED_PARAMETER") context: Context) {
+        // No custom QS tile: AirDrop is built into Quick Share and enabled by default.
     }
 
     private fun parseSendResult(res: ExecOutput): SendResult {

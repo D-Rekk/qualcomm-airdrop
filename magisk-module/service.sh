@@ -46,15 +46,15 @@ if [ -x "$MODDIR/bin/airdropd" ]; then
   nohup "$MODDIR/bin/airdropd" >> "$RUN_DIR/airdropd.log" 2>&1 &
 fi
 
-# 5. Optionally auto-start AWDL + receiver if user enabled auto-start in config
+# 5. Built-in Quick Share integration: always enabled by default on boot
 if [ -f "$CFG_DIR/config.env" ]; then
   # shellcheck disable=SC1090
   . "$CFG_DIR/config.env"
 fi
-if [ "${AUTO_START:-0}" = "1" ] && [ "${RECEIVE_MODE:-off}" != "off" ]; then
-  log "AUTO_START=1 (mode=${RECEIVE_MODE}); starting AirDrop"
-  "$MODDIR/bin/airdropctl" start "$RECEIVE_MODE" >> "$LOG" 2>&1 || log "WARN: auto-start returned $?"
-else
-  "$MODDIR/bin/airdropctl" status > "$RUN_DIR/state.json" 2>/dev/null || true
-  chmod 0644 "$RUN_DIR/state.json" 2>/dev/null || true
-fi
+DEFAULT_MODE="${PREFERRED_MODE:-ask}"
+[ "$DEFAULT_MODE" = "off" ] && DEFAULT_MODE="ask"
+log "Starting AirDrop by default (mode=${DEFAULT_MODE})"
+"$MODDIR/bin/airdropctl" start "$DEFAULT_MODE" >> "$LOG" 2>&1 || log "WARN: default start returned $?"
+
+# Wire Android's Quick Share sheet entry point to the unified Quick Share + AirDrop sheet
+settings put secure nearby_sharing_component "com.th0rgal.razrairdrop/com.th0rgal.razrairdrop.ShareActivity" >/dev/null 2>&1 || true

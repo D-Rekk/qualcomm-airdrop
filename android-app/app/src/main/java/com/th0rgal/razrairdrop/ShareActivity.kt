@@ -1,5 +1,6 @@
 package com.th0rgal.razrairdrop
 
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.net.Uri
@@ -108,6 +109,17 @@ class ShareActivity : ComponentActivity() {
                         } else if (url != null) {
                             AirDropTransferService.startSendUrl(this, peer, url, dir)
                         }
+                    },
+                    onOpenAndroidQuickShare = {
+                        val forwarded = Intent(intent).apply {
+                            component = ComponentName(
+                                "com.google.android.gms",
+                                "com.google.android.gms.nearby.sharing.main.MainActivity",
+                            )
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        runCatching { startActivity(forwarded) }
+                        finish()
                     },
                     onDismiss = { finish() },
                 )
@@ -240,6 +252,7 @@ private fun ShareSheetScreen(
     payload: SharePayload,
     stageFiles: suspend (List<Uri>) -> List<String>,
     onHandOffToService: (peer: AirDropPeer, filePaths: List<String>?, url: String?) -> Unit,
+    onOpenAndroidQuickShare: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val palette = LocalOrbPalette.current
@@ -347,7 +360,7 @@ private fun ShareSheetScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "AirDrop",
+                            text = "Quick Share",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = palette.fgStrong,
@@ -461,7 +474,31 @@ private fun ShareSheetScreen(
                     }
                 }
 
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(14.dp))
+
+                OutlinedButton(
+                    onClick = onOpenAndroidQuickShare,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, palette.border),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Devices,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = palette.fgMuted,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Send to Android / Windows (Quick Share)",
+                        fontSize = 13.sp,
+                        color = palette.fgStrong,
+                    )
+                }
+
+                Spacer(Modifier.height(4.dp))
             }
         }
     }
