@@ -141,7 +141,10 @@ is_softap_active() {
 }
 
 notify_app_state() {
-  am broadcast -a com.th0rgal.razrairdrop.ACTION_STATE_CHANGED -p com.th0rgal.razrairdrop >/dev/null 2>&1 || true
+  am broadcast \
+    -a com.th0rgal.razrairdrop.ACTION_STATE_CHANGED \
+    -n com.th0rgal.razrairdrop/.AirDropBroadcastReceiver \
+    -f 0x01000020 >/dev/null 2>&1 || true
 }
 
 cmd_load() {
