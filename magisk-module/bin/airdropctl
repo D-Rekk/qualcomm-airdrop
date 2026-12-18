@@ -33,12 +33,14 @@ OWLY_BIN="${OWLY_BIN:-$MODDIR/bin/owly}"
 [ -x "$OWLY_BIN" ] || OWLY_BIN="/data/local/tmp/awdl/owly-aarch64-musl"
 
 # Defaults (enabled by default, built into Quick Share)
+# Channel 6 (2437 MHz, 2.4 GHz) enables true cross-band DBS coexistence alongside
+# 5 GHz / 6 GHz Wi-Fi APs without causing EAPOL handshake timeouts on wlan0.
 DEVICE_NAME="Razr 60 Ultra"
 DOWNLOAD_DIR="/sdcard/Download/AirDrop"
 RECEIVE_MODE="ask"
 PREFERRED_MODE="ask"
-AWDL_CHANNEL="44"
-AWDL_FREQ="5220"
+AWDL_CHANNEL="6"
+AWDL_FREQ="2437"
 AWDL_MAC="02:17:f2:60:00:02"
 AUTO_START="1"
 
